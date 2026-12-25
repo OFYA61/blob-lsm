@@ -13,7 +13,7 @@
             "state": {
               "type": "markdown",
               "state": {
-                "file": "Milestones/Milestone 1/Step 01 - Memtable.md",
+                "file": "Milestones/Milestone 1/Step 02 - Merge Iterators.md",
                 "mode": "source",
                 "source": false,
                 "backlinks": null,
@@ -21,7 +21,7 @@
                 "inlineTitle": null
               },
               "icon": "lucide-file",
-              "title": "Step 01 - Memtable"
+              "title": "Step 02 - Merge Iterators"
             }
           }
         ]
@@ -86,8 +86,7 @@
       }
     ],
     "direction": "horizontal",
-    "width": 300,
-    "collapsed": true
+    "width": 300
   },
   "right": {
     "id": "3d76c94b3f296c0a",
@@ -103,9 +102,9 @@
             "state": {
               "type": "backlink",
               "state": {
-                "file": "Milestones/Milestone 1/Step 01 - Memtable.md",
-                "collapseAll": false,
-                "extraContext": false,
+                "file": "Milestones/Milestone 1/Step 02 - Merge Iterators.md",
+                "collapseAll": true,
+                "extraContext": true,
                 "sortOrder": "alphabetical",
                 "showSearch": false,
                 "searchQuery": "",
@@ -122,7 +121,7 @@
             "state": {
               "type": "outgoing-link",
               "state": {
-                "file": "Milestones/Milestone 1/Step 01 - Memtable.md",
+                "file": "Milestones/Milestone 1/Step 02 - Merge Iterators.md",
                 "linksCollapsed": false,
                 "unlinkedCollapsed": true
               },
@@ -165,7 +164,7 @@
             "state": {
               "type": "outline",
               "state": {
-                "file": "Milestones/Milestone 1/Step 01 - Memtable.md",
+                "file": "Milestones/Milestone 1/Step 02 - Merge Iterators.md",
                 "followCursor": false,
                 "showSearch": false,
                 "searchQuery": ""
@@ -194,8 +193,9 @@
   },
   "active": "a5cffe94363839b4",
   "lastOpenFiles": [
-    "Milestones/Milestone 1/Scope.md",
     "Milestones/Milestone 1/Step 01 - Memtable.md",
+    "Milestones/Milestone 1/Step 02 - Merge Iterators.md",
+    "Milestones/Milestone 1/Scope.md",
     "Welcome.md",
     "Milestones/Milestone 1",
     "Milestones"

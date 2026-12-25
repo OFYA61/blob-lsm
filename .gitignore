@@ -1,1 +1,6 @@
 /target
+
+# Obsidian per-user/generated files (keep shared vault config tracked)
+blob-lsm-notes/.obsidian/workspace.json
+blob-lsm-notes/.obsidian/workspace-mobile.json
+blob-lsm-notes/.trash/
