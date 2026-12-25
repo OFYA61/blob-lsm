@@ -1,3 +1,4 @@
+mod iterators;
 mod lsm;
 mod mem_table;
 

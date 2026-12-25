@@ -1,4 +1,7 @@
+use std::ops::Bound;
+
 use super::*;
+use crate::iterators::StorageIterator;
 
 #[test]
 fn frozen_memtables_are_in_correct_order() {
@@ -51,4 +54,83 @@ fn it_reads_values_from_the_newest_memtable() {
     assert_eq!(&inner.get(b"cargo").unwrap()[..], b"test");
     assert_eq!(inner.get(b"hello"), None);
     assert_eq!(&inner.get(b"blob").unwrap()[..], b"happy");
+}
+
+#[test]
+fn it_scans_values_and_skips_deleted_keys() {
+    let lsm = BlobLsm::open(BlobLsmOptions::builder().sst_size(8096).build());
+
+    lsm.put(b"apple", b"apple-value");
+    lsm.put(b"blob", b"blob-value");
+    lsm.put(b"cargo", b"cargo-value");
+    lsm.delete(b"blob");
+
+    let mut iter = lsm.scan(Bound::Unbounded, Bound::Unbounded);
+
+    assert!(iter.is_valid());
+    assert_eq!(iter.key(), b"apple");
+    assert_eq!(iter.value(), b"apple-value");
+    iter.next();
+
+    assert!(iter.is_valid());
+    assert_eq!(iter.key(), b"cargo");
+    assert_eq!(iter.value(), b"cargo-value");
+    iter.next();
+
+    assert!(!iter.is_valid());
+}
+
+#[test]
+fn it_scans_across_frozen_memtables() {
+    let lsm = BlobLsm::open(BlobLsmOptions::builder().sst_size(1).build());
+
+    lsm.put(b"blob", b"happy");
+    lsm.put(b"cargo", b"run");
+    lsm.put(b"hello", b"world");
+    lsm.delete(b"hello");
+    lsm.put(b"cargo", b"test");
+    lsm.put(b"bye", b"world");
+
+    let mut iter = lsm.scan(Bound::Unbounded, Bound::Unbounded);
+
+    assert!(iter.is_valid());
+    assert_eq!(iter.key(), b"blob");
+    assert_eq!(iter.value(), b"happy");
+    iter.next();
+
+    assert!(iter.is_valid());
+    assert_eq!(iter.key(), b"bye");
+    assert_eq!(iter.value(), b"world");
+    iter.next();
+
+    assert!(iter.is_valid());
+    assert_eq!(iter.key(), b"cargo");
+    assert_eq!(iter.value(), b"test");
+    iter.next();
+
+    assert!(!iter.is_valid());
+}
+
+#[test]
+fn it_scans_with_bounds() {
+    let lsm = BlobLsm::open(BlobLsmOptions::builder().sst_size(8096).build());
+
+    lsm.put(b"apple", b"apple-value");
+    lsm.put(b"blob", b"blob-value");
+    lsm.put(b"cargo", b"cargo-value");
+    lsm.put(b"domino", b"domino-value");
+
+    let mut iter = lsm.scan(Bound::Excluded(b"apple"), Bound::Excluded(b"domino"));
+
+    assert!(iter.is_valid());
+    assert_eq!(iter.key(), b"blob");
+    assert_eq!(iter.value(), b"blob-value");
+    iter.next();
+
+    assert!(iter.is_valid());
+    assert_eq!(iter.key(), b"cargo");
+    assert_eq!(iter.value(), b"cargo-value");
+    iter.next();
+
+    assert!(!iter.is_valid());
 }

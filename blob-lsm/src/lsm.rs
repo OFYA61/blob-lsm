@@ -2,13 +2,19 @@
 #[path = "lsm_test.rs"]
 mod lsm_test;
 
-use std::sync::{Arc, atomic::AtomicUsize};
+use std::{
+    ops::Bound,
+    sync::{Arc, atomic::AtomicUsize},
+};
 
 use bon::Builder;
 use bytes::Bytes;
 use parking_lot::{Mutex, MutexGuard, RwLock};
 
-use crate::mem_table::MemTable;
+use crate::{
+    iterators::{lsm::LsmIterator, merge::MergeIterator},
+    mem_table::MemTable,
+};
 
 #[derive(Builder)]
 pub struct BlobLsmOptions {
@@ -35,6 +41,10 @@ impl BlobLsm {
 
     pub fn delete(&self, key: &[u8]) {
         self.inner.delete(key);
+    }
+
+    pub fn scan(&self, lower: Bound<&[u8]>, higher: Bound<&[u8]>) -> LsmIterator {
+        self.inner.scan(lower, higher)
     }
 }
 
@@ -97,8 +107,22 @@ impl BlobLsmInner {
         }
     }
 
-    pub fn delete(&self, key: &[u8]) {
+    fn delete(&self, key: &[u8]) {
         self.put(key, &[]);
+    }
+
+    fn scan(&self, lower: Bound<&[u8]>, higher: Bound<&[u8]>) -> LsmIterator {
+        let storage = self.storage.read().clone();
+
+        let mut iters = Vec::with_capacity(storage.imm_memtable.len() + 1);
+        iters.push(Box::new(storage.memtable.scan(lower, higher)));
+        storage
+            .imm_memtable
+            .iter()
+            .for_each(|memtable| iters.push(Box::new(memtable.scan(lower, higher))));
+
+        let merge_iterator = MergeIterator::create(iters);
+        LsmIterator::create(merge_iterator)
     }
 
     fn next_sst_id(&self) -> usize {
