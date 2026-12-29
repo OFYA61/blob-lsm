@@ -1,5 +1,5 @@
 # Design: SSTable
-The on disk storage for flushed key-value pairs. All SSTable's are read-only.
+The on disk storage for flushed `MemTables`. All `SSTables` are read-only.
 
 ## On Disk Format
 
@@ -35,7 +35,7 @@ The footer will only contain a single unsigned 16-bit integer, which denotes the
 - the number of the offset entries in the [offset section](#section-offset) must be equal to the value stored in the [footer section](#section-footer)
 - the number of key-value entries in the [data section](#section-data) must fit in a unsigned 16-bit integer 
 - the number of the offset entries in the [offset section](#section-offset) must fit in a unsigned 16-bit integer
-- the offset entries in the [offset section](#section-offset) must be unique from one another
+- the offset entries in the [offset section](#section-offset) must all point to a unique key-value entry in the [data section](#section-data)
 - the key-value items in the [data section](#section-data) must be sorted in increasing order by the keys
 - the block size must fit on a unsigned 16-bit integer
 
