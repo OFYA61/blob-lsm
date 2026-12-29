@@ -8,3 +8,4 @@ A **skip-map** is a data structure based on a **skip-list** - a sorted linked li
 - the values must be stored in sorted order based on their keys
 - must not allow removal of entries from the list
 - a tombostone must mark a value that got deleted
+- a write must overide an existing value if the key already exists

@@ -10,7 +10,7 @@ Contains a set of key-value pair items. The block itself will have 3 separate se
 3. `Footer`
 
 #### Section: Data
-The data sections contains sorted by key key-value entries. Given the nature of a data-block, it's highly likely that the prefixes of the keys will have overlapping suffixes with the first key on the block. This can help save some space on disk. Each key-value entry will have the following structure:
+The data sections contains sorted by key key-value entries. Given the nature of a data-block, it's highly likely that the prefixes of the keys will have overlapping prefixes with the first key on the block. This can help save some space on disk. Each key-value entry will have the following structure:
 
 | Field              | Size                  | Purpose                                   |
 | ------------------ | --------------------- | ----------------------------------------- |
@@ -37,6 +37,7 @@ The footer will only contain a single unsigned 16-bit integer, which denotes the
 - the number of the offset entries in the [offset section](#section-offset) must fit in a unsigned 16-bit integer
 - the offset entries in the [offset section](#section-offset) must be unique from one another
 - the key-value items in the [data section](#section-data) must be sorted in increasing order by the keys
+- the block size must fit on a unsigned 16-bit integer
 
 ### SSTable
 The `SSTable` will contain multiple [Data Block's](#data-block). The table itself will have 3 sections in the following order stored as a stream of bytes:
