@@ -1,4 +1,6 @@
+# Design: SSTable
 The on disk storage for flushed key-value pairs. All SSTable's are read-only.
+
 ## On Disk Format
 
 ### Data-Block
@@ -15,7 +17,7 @@ The data sections contains sorted by key key-value entries. Given the nature of 
 | key overlap length | u16                   | length of the shared prefix in bytes      |
 | rest key length    | u16                   | length of the post shared prefix in bytes |
 | key                | rest key length bytes | contents post shared prefix in bytes      |
-| value              | size of value         |                                           |
+| value              | size of value         | contains the value                        |
 
 The first key of the block will always have the following values given it's key $K$ and value $V$:
 - $keyOverlapLength = 0$
@@ -50,11 +52,11 @@ Contains the index for the blocks located in the [block section](#section-block)
 
 | Field            | Size                     | Purpose                                  |
 | ---------------- | ------------------------ | ---------------------------------------- |
-| offset           | u32                      | The offset of the datablock              |
-| first key length | u16                      | The length of the first key of the block |
-| first key        | size of first key length | The first key of the block               |
-| last key length  | u16                      | The length of the last key of the block  |
-| last key         | size of last key length  | The last key of the block                |
+| offset           | u32                      | the offset of the datablock              |
+| first key length | u16                      | the length of the first key of the block |
+| first key        | size of first key length | the first key of the block               |
+| last key length  | u16                      | the length of the last key of the block  |
+| last key         | size of last key length  | the last key of the block                |
 
 #### Section: Bloom
 A bloom filter to help answer the question "Is the key $K$ possibly present inside of this SSTable?". The bloom section will consist of the bloom bytes followed by the offset of the bloom bytes start as an unsigned 32-bit integer at the end of the section
