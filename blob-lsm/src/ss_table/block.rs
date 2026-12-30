@@ -1,8 +1,10 @@
-use std::{ops::Bound, sync::Arc};
+use std::sync::Arc;
 
-use bytes::{Buf, BufMut, Bytes, BytesMut};
+use anyhow::{Context, Result, bail};
+use bytes::{BufMut, Bytes, BytesMut};
 
 const U16_SIZE: usize = std::mem::size_of::<u16>();
+const U32_SIZE: usize = std::mem::size_of::<u32>();
 
 pub(crate) struct Block {
     data: Vec<u8>,
@@ -23,15 +25,15 @@ impl Block {
         buf.freeze()
     }
 
-    pub fn decode(buf: &[u8]) -> Result<Self, BlockDecodeError> {
+    pub fn decode(buf: &[u8]) -> Result<Self> {
         if buf.len() < U16_SIZE {
-            return Err(BlockDecodeError::BufferTooShort);
+            bail!("buffer is too short to decode");
         }
 
         let num_elements = u16::from_be_bytes([buf[buf.len() - 2], buf[buf.len() - 1]]) as usize;
         let offset_size = num_elements * U16_SIZE;
         if buf.len() < U16_SIZE + offset_size {
-            return Err(BlockDecodeError::BufferTooShort);
+            bail!("buffer is too short to decode");
         }
         let offset_offset = buf.len() - U16_SIZE - offset_size;
 
@@ -46,14 +48,87 @@ impl Block {
 
         Ok(Self { data, offsets })
     }
+
+    pub fn size(&self) -> usize {
+        self.data
+            .len()
+            .saturating_add(self.offsets.len().saturating_mul(U16_SIZE))
+            .saturating_add(U16_SIZE)
+    }
 }
 
-#[derive(thiserror::Error, Debug)]
-pub(crate) enum BlockDecodeError {
-    #[error("buffer is too short to decode")]
-    BufferTooShort,
+pub(crate) struct BlockMeta {
+    offset: u32,
+    first_key: Vec<u8>,
+    last_key: Vec<u8>,
 }
 
+impl BlockMeta {
+    pub fn new(offset: u32, first_key: Vec<u8>, last_key: Vec<u8>) -> Self {
+        Self {
+            offset,
+            first_key,
+            last_key,
+        }
+    }
+
+    pub fn encode(&self, buf: &mut Vec<u8>) -> Result<()> {
+        let size = U32_SIZE + U16_SIZE * 2 + self.first_key.len() + self.last_key.len();
+        buf.reserve(size);
+        buf.extend_from_slice(&self.offset.to_be_bytes());
+        buf.extend_from_slice(
+            &u16::try_from(self.first_key.len())
+                .context("first key length doesn't fit u16")?
+                .to_be_bytes(),
+        );
+        buf.extend_from_slice(&self.first_key);
+        buf.extend_from_slice(
+            &u16::try_from(self.last_key.len())
+                .context("last key length doesn't fit in u16")?
+                .to_be_bytes(),
+        );
+        buf.extend_from_slice(&self.last_key);
+
+        Ok(())
+    }
+
+    pub fn decode(buf: &[u8]) -> Result<Self> {
+        if buf.len() < U32_SIZE + U16_SIZE * 2 {
+            bail!("buffer is too short to decode");
+        }
+
+        let offset = u32::from_be_bytes([buf[0], buf[1], buf[2], buf[3]]);
+
+        let buf_offset = U32_SIZE;
+        let first_key_length = u16::from_be_bytes([buf[buf_offset], buf[buf_offset + 1]]) as usize;
+
+        let buf_offset = buf_offset + U16_SIZE;
+        if buf.len() < buf_offset + first_key_length {
+            bail!("buffer is too short to decode");
+        }
+        let first_key = buf[buf_offset..buf_offset + first_key_length].to_vec();
+
+        let buf_offset = buf_offset + first_key_length;
+        if buf.len() < buf_offset + U16_SIZE {
+            bail!("buffer is too short to decode");
+        }
+        let last_key_length = u16::from_be_bytes([buf[buf_offset], buf[buf_offset + 1]]) as usize;
+
+        let buf_offset = buf_offset + U16_SIZE;
+        if buf.len() != buf_offset + last_key_length {
+            bail!("buffer is too long, there are unprocessed bytes in the stream");
+        }
+        let last_key = buf[buf_offset..buf_offset + last_key_length].to_vec();
+
+        Ok(Self {
+            offset,
+            first_key,
+            last_key,
+        })
+    }
+}
+
+// Assumes the given block is valid according to the invariants
 pub(crate) struct BlockIterator {
     block: Arc<Block>,
     idx: usize,
@@ -63,7 +138,7 @@ pub(crate) struct BlockIterator {
 }
 
 impl BlockIterator {
-    pub fn new(block: Arc<Block>) -> Result<Self, BlockIteratorError> {
+    pub fn new(block: Arc<Block>) -> Self {
         let mut iter = Self {
             block,
             idx: 0,
@@ -71,8 +146,8 @@ impl BlockIterator {
             key: Vec::new(),
             value_range: (0, 0),
         };
-        iter.seek_to_start()?;
-        Ok(iter)
+        iter.seek_to_start();
+        iter
     }
 
     pub fn key(&self) -> &[u8] {
@@ -85,7 +160,9 @@ impl BlockIterator {
 
     pub fn next(&mut self) {
         self.idx = self.idx.saturating_add(1);
-        if let Err(err) = self.seek_to_idx(self.idx) {
+        if self.idx < self.block.offsets.len() {
+            self.seek_to_idx(self.idx);
+        } else {
             self.key.clear();
         }
     }
@@ -94,39 +171,34 @@ impl BlockIterator {
         !self.key.is_empty() && self.idx < self.block.offsets.len()
     }
 
-    fn seek_to_start(&mut self) -> Result<(), BlockIteratorError> {
-        self.seek_to_idx(0)?;
+    fn seek_to_start(&mut self) {
+        self.seek_to_idx(0);
         self.first_key.clear();
         self.first_key.extend(&self.key);
-        Ok(())
     }
 
-    fn seek_to_idx(&mut self, idx: usize) -> Result<(), BlockIteratorError> {
-        let Some(offset) = self.block.offsets.get(idx) else {
-            return Err(BlockIteratorError::EntryOutOfRange(idx));
-        };
-        self.seek_to_offset(usize::from(*offset))?;
+    fn seek_to_end(&mut self) {
+        self.seek_to_idx(self.block.offsets.len() - 1);
+    }
+
+    fn seek_to_idx(&mut self, idx: usize) {
+        let offset = self
+            .block
+            .offsets
+            .get(idx)
+            .expect("should not supply invalid idx");
+        self.seek_to_offset(usize::from(*offset));
         self.idx = idx;
-        Ok(())
     }
 
-    fn seek_to_offset(&mut self, offset: usize) -> Result<(), BlockIteratorError> {
+    fn seek_to_offset(&mut self, offset: usize) {
         let data = &self.block.data;
-        if data.len() < offset + U16_SIZE {
-            return Err(BlockIteratorError::OffsetOutOfRange(offset));
-        }
         let key_overlap_len = u16::from_be_bytes([data[offset], data[offset + 1]]) as usize;
 
         let offset = offset + U16_SIZE;
-        if data.len() < offset + U16_SIZE {
-            return Err(BlockIteratorError::OffsetOutOfRange(offset));
-        }
         let rest_key_len = u16::from_be_bytes([data[offset], data[offset + 1]]) as usize;
 
         let offset = offset + U16_SIZE;
-        if data.len() < offset + rest_key_len {
-            return Err(BlockIteratorError::OffsetOutOfRange(offset));
-        }
         let rest_key = &data[offset..offset + rest_key_len];
 
         let mut next_key = Vec::with_capacity(key_overlap_len + rest_key_len);
@@ -134,53 +206,30 @@ impl BlockIterator {
         next_key.extend(rest_key);
 
         let offset = offset + rest_key_len;
-        if data.len() < offset + U16_SIZE {
-            return Err(BlockIteratorError::OffsetOutOfRange(offset));
-        }
         let value_len = u16::from_be_bytes([data[offset], data[offset + 1]]) as usize;
 
         let offset = offset + U16_SIZE;
-        if data.len() < offset + value_len {
-            return Err(BlockIteratorError::OffsetOutOfRange(offset));
-        }
-
-        if self.first_key.len() < key_overlap_len {
-            return Err(BlockIteratorError::OverlapLengthInvalid(key_overlap_len));
-        }
 
         self.key = next_key;
         self.value_range = (offset, offset + value_len);
-
-        Ok(())
     }
 
-    pub fn seek_to_key(&mut self, key: &[u8]) -> Result<(), BlockIteratorError> {
+    pub fn seek_to_key(&mut self, key: &[u8]) {
         let mut left = 0;
         let mut right = self.block.offsets.len();
         while left < right {
-            let mut mid = (right + left) / 2;
-            self.seek_to_idx(mid)?;
+            let mid = (right + left) / 2;
+            self.seek_to_idx(mid);
             match key.cmp(&self.key) {
                 std::cmp::Ordering::Less => right = mid,
                 std::cmp::Ordering::Greater => left = mid + 1,
-                std::cmp::Ordering::Equal => return Ok(()),
+                std::cmp::Ordering::Equal => return,
             };
         }
         if left < self.block.offsets.len() {
-            self.seek_to_idx(left)?;
+            self.seek_to_idx(left);
         }
-        Ok(())
     }
-}
-
-#[derive(thiserror::Error, Debug)]
-pub(crate) enum BlockIteratorError {
-    #[error("entry {0} is out of range")]
-    EntryOutOfRange(usize),
-    #[error("offset {0} is out of range")]
-    OffsetOutOfRange(usize),
-    #[error("overlap length is greater than the first keys length")]
-    OverlapLengthInvalid(usize),
 }
 
 pub(crate) struct BlockBuilder {
@@ -265,6 +314,10 @@ impl BlockBuilder {
             offsets: self.offsets,
         }
     }
+
+    pub fn is_empty(&self) -> bool {
+        self.offsets.is_empty()
+    }
 }
 
 #[cfg(test)]
@@ -274,6 +327,12 @@ mod test {
     fn roundtrip(block: Block) -> Block {
         let encoded = block.encode();
         Block::decode(&encoded).unwrap()
+    }
+
+    fn meta_roundtrip(meta: BlockMeta) -> BlockMeta {
+        let mut buf = Vec::new();
+        meta.encode(&mut buf).unwrap();
+        BlockMeta::decode(&buf).unwrap()
     }
 
     #[test]
@@ -287,7 +346,7 @@ mod test {
         }
 
         let block = Arc::new(builder.build());
-        let mut iter = BlockIterator::new(block).unwrap();
+        let mut iter = BlockIterator::new(block);
 
         assert!(iter.is_valid());
         for i in 0..5 {
@@ -315,7 +374,7 @@ mod test {
         }
 
         let block = roundtrip(builder.build());
-        let mut iter = BlockIterator::new(Arc::new(block)).unwrap();
+        let mut iter = BlockIterator::new(Arc::new(block));
 
         for (key, value) in &entries {
             assert!(iter.is_valid());
@@ -343,7 +402,7 @@ mod test {
         }
 
         let block = roundtrip(builder.build());
-        let mut iter = BlockIterator::new(Arc::new(block)).unwrap();
+        let mut iter = BlockIterator::new(Arc::new(block));
 
         for (key, value) in &entries {
             assert!(iter.is_valid());
@@ -363,7 +422,7 @@ mod test {
         assert!(!builder.add(b"key-3", b"val-3"));
 
         let block = roundtrip(builder.build());
-        let mut iter = BlockIterator::new(Arc::new(block)).unwrap();
+        let mut iter = BlockIterator::new(Arc::new(block));
 
         for i in 0..2 {
             assert!(iter.is_valid());
@@ -383,8 +442,8 @@ mod test {
         }
 
         let block = roundtrip(builder.build());
-        let mut iter = BlockIterator::new(Arc::new(block)).unwrap();
-        iter.seek_to_key(b"key-5").unwrap();
+        let mut iter = BlockIterator::new(Arc::new(block));
+        iter.seek_to_key(b"key-5");
 
         assert!(iter.is_valid());
         assert_eq!(iter.key(), b"key-5");
@@ -400,8 +459,8 @@ mod test {
         }
 
         let block = roundtrip(builder.build());
-        let mut iter = BlockIterator::new(Arc::new(block)).unwrap();
-        iter.seek_to_key(b"key-6").unwrap();
+        let mut iter = BlockIterator::new(Arc::new(block));
+        iter.seek_to_key(b"key-6");
 
         assert!(iter.is_valid());
         assert_eq!(iter.key(), b"key-7");
@@ -409,18 +468,72 @@ mod test {
     }
 
     #[test]
+    fn seek_to_end_lands_on_last_key() {
+        let mut builder = BlockBuilder::new(4096);
+        let keys: [&[u8]; 5] = [b"key-1", b"key-3", b"key-5", b"key-7", b"key-9"];
+        for key in keys {
+            assert!(builder.add(key, key));
+        }
+
+        let block = roundtrip(builder.build());
+        let mut iter = BlockIterator::new(Arc::new(block));
+        iter.seek_to_end();
+
+        assert!(iter.is_valid());
+        assert_eq!(iter.key(), b"key-9");
+        assert_eq!(iter.value(), b"key-9");
+
+        iter.next();
+        assert!(!iter.is_valid());
+    }
+
+    #[test]
+    fn encode_decode_block_meta_roundtrip() {
+        let meta = BlockMeta::new(42, b"key-0".to_vec(), b"key-4".to_vec());
+
+        let meta = meta_roundtrip(meta);
+
+        assert_eq!(meta.offset, 42);
+        assert_eq!(meta.first_key.as_slice(), b"key-0");
+        assert_eq!(meta.last_key.as_slice(), b"key-4");
+    }
+
+    #[test]
+    fn encode_block_meta_rejects_key_that_does_not_fit_u16() {
+        let too_long = vec![b'a'; u16::MAX as usize + 1];
+        let meta = BlockMeta::new(0, too_long, Vec::new());
+        let mut buf = Vec::new();
+
+        assert!(meta.encode(&mut buf).is_err());
+    }
+
+    #[test]
+    fn decode_block_meta_rejects_short_buffer() {
+        for buf in [&[][..], &[0; U32_SIZE + U16_SIZE * 2 - 1][..]] {
+            let err = BlockMeta::decode(buf).err().unwrap();
+            assert_eq!(err.to_string(), "buffer is too short to decode");
+        }
+    }
+
+    #[test]
+    fn decode_block_meta_rejects_extra_bytes() {
+        let meta = BlockMeta::new(1, b"a".to_vec(), b"b".to_vec());
+        let mut buf = Vec::new();
+        meta.encode(&mut buf).unwrap();
+        buf.push(0);
+
+        let err = BlockMeta::decode(&buf).err().unwrap();
+        assert_eq!(
+            err.to_string(),
+            "buffer is too long, there are unprocessed bytes in the stream"
+        );
+    }
+
+    #[test]
     fn decode_rejects_short_buffer() {
-        assert!(matches!(
-            Block::decode(&[]),
-            Err(BlockDecodeError::BufferTooShort)
-        ));
-        assert!(matches!(
-            Block::decode(&[0]),
-            Err(BlockDecodeError::BufferTooShort)
-        ));
-        assert!(matches!(
-            Block::decode(&[0, 0, 0, 5]),
-            Err(BlockDecodeError::BufferTooShort)
-        ));
+        for buf in [&[][..], &[0][..], &[0, 0, 0, 5][..]] {
+            let err = Block::decode(buf).err().unwrap();
+            assert_eq!(err.to_string(), "buffer is too short to decode");
+        }
     }
 }
