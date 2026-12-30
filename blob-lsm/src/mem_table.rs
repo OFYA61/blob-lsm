@@ -24,7 +24,7 @@ pub(crate) struct MemTable {
 }
 
 impl MemTable {
-    pub(crate) fn new(id: usize) -> Self {
+    pub fn new(id: usize) -> Self {
         Self {
             id,
             map: Arc::new(SkipMap::new()),
@@ -32,11 +32,11 @@ impl MemTable {
         }
     }
 
-    pub(crate) fn get(&self, key: &[u8]) -> Option<Bytes> {
+    pub fn get(&self, key: &[u8]) -> Option<Bytes> {
         self.map.get(key).map(|entry| entry.value().clone())
     }
 
-    pub(crate) fn set(&self, key: &[u8], value: &[u8]) {
+    pub fn set(&self, key: &[u8], value: &[u8]) {
         self.map
             .insert(Bytes::copy_from_slice(key), Bytes::copy_from_slice(value));
         self.aprox_size.fetch_add(
@@ -45,7 +45,7 @@ impl MemTable {
         );
     }
 
-    pub(crate) fn scan(&self, lower: Bound<&[u8]>, upper: Bound<&[u8]>) -> MemTableIterator {
+    pub fn scan(&self, lower: Bound<&[u8]>, upper: Bound<&[u8]>) -> MemTableIterator {
         let mut iter = MemTableIteratorBuilder {
             map: self.map.clone(),
             iter_builder: |map| map.range((map_bound(lower), map_bound(upper))),

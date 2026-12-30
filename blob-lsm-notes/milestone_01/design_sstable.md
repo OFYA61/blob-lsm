@@ -17,6 +17,7 @@ The data sections contains sorted by key key-value entries. Given the nature of 
 | key overlap length | u16                   | length of the shared prefix in bytes      |
 | rest key length    | u16                   | length of the post shared prefix in bytes |
 | key                | rest key length bytes | contents post shared prefix in bytes      |
+| value lenght       | value length bytes    | length of the value                       |
 | value              | size of value         | contains the value                        |
 
 The first key of the block will always have the following values given it's key $K$ and value $V$:
