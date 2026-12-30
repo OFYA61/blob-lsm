@@ -1,0 +1,8 @@
+pub trait Iterator {
+    /// Returns if the iterator still has elements to go through or not.
+    /// Must be called before calling `next`
+    fn is_valid(&self) -> bool;
+    fn next(&mut self);
+    fn key(&self) -> &[u8];
+    fn value(&self) -> &[u8];
+}
