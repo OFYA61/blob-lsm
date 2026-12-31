@@ -58,7 +58,7 @@ impl Block {
 }
 
 pub(crate) struct BlockMeta {
-    offset: u32,
+    pub offset: u32,
     first_key: Vec<u8>,
     last_key: Vec<u8>,
 }
@@ -126,6 +126,14 @@ impl BlockMeta {
             last_key,
         })
     }
+
+    pub fn first_key(&self) -> &[u8] {
+        &self.first_key
+    }
+
+    pub fn last_key(&self) -> &[u8] {
+        &self.last_key
+    }
 }
 
 // Assumes the given block is valid according to the invariants
@@ -150,6 +158,12 @@ impl BlockIterator {
         iter
     }
 
+    pub fn create_and_seek_to(block: Arc<Block>, key: &[u8]) -> Self {
+        let mut iter = Self::new(block);
+        iter.seek_to_key(key);
+        iter
+    }
+
     pub fn key(&self) -> &[u8] {
         &self.key
     }
@@ -167,17 +181,17 @@ impl BlockIterator {
         }
     }
 
-    fn is_valid(&self) -> bool {
+    pub fn is_valid(&self) -> bool {
         !self.key.is_empty() && self.idx < self.block.offsets.len()
     }
 
-    fn seek_to_start(&mut self) {
+    pub fn seek_to_start(&mut self) {
         self.seek_to_idx(0);
         self.first_key.clear();
         self.first_key.extend(&self.key);
     }
 
-    fn seek_to_end(&mut self) {
+    pub fn seek_to_end(&mut self) {
         self.seek_to_idx(self.block.offsets.len() - 1);
     }
 
