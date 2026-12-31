@@ -1,3 +1,9 @@
+pub mod fused;
+pub(crate) mod merge;
+#[cfg(test)]
+pub(crate) mod mock;
+pub(crate) mod two_merge;
+
 use anyhow::Result;
 
 pub trait Iterator {
