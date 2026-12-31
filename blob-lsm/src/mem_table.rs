@@ -3,6 +3,7 @@ use std::{
     sync::{Arc, atomic::AtomicUsize},
 };
 
+use anyhow::Result;
 use bytes::Bytes;
 use crossbeam_skiplist::SkipMap;
 use ouroboros::self_referencing;
@@ -52,7 +53,7 @@ impl MemTable {
             current: (Bytes::new(), Bytes::new()),
         }
         .build();
-        iter.next(); // Jump to the first entry
+        iter.next().unwrap(); // Jump to the first entry
         iter
     }
 }
@@ -71,13 +72,14 @@ impl Iterator for MemTableIterator {
         self.with_current(|current| !current.0.is_empty())
     }
 
-    fn next(&mut self) {
+    fn next(&mut self) -> Result<()> {
         let entry = self.with_iter_mut(|iter| {
             iter.next()
                 .map(|entry| (entry.key().clone(), entry.value().clone()))
                 .unwrap_or_default()
         });
         self.with_current_mut(|current| *current = entry);
+        Ok(())
     }
 
     fn key(&self) -> &[u8] {
@@ -146,7 +148,7 @@ mod test {
             assert!(iter.is_valid());
             assert_eq!(iter.key(), format!("key-{}", i).as_bytes());
             assert_eq!(iter.value(), format!("value-{}", i).as_bytes());
-            iter.next();
+            iter.next().unwrap();
         }
 
         assert!(!iter.is_valid());
@@ -161,7 +163,7 @@ mod test {
             assert!(iter.is_valid());
             assert_eq!(iter.key(), format!("key-{}", i).as_bytes());
             assert_eq!(iter.value(), format!("value-{}", i).as_bytes());
-            iter.next();
+            iter.next().unwrap();
         }
 
         assert!(!iter.is_valid());
@@ -176,7 +178,7 @@ mod test {
             assert!(iter.is_valid());
             assert_eq!(iter.key(), format!("key-{}", i).as_bytes());
             assert_eq!(iter.value(), format!("value-{}", i).as_bytes());
-            iter.next();
+            iter.next().unwrap();
         }
 
         assert!(!iter.is_valid());
@@ -191,7 +193,7 @@ mod test {
             assert!(iter.is_valid());
             assert_eq!(iter.key(), format!("key-{}", i).as_bytes());
             assert_eq!(iter.value(), format!("value-{}", i).as_bytes());
-            iter.next();
+            iter.next().unwrap();
         }
 
         assert!(!iter.is_valid());
@@ -206,7 +208,7 @@ mod test {
             assert!(iter.is_valid());
             assert_eq!(iter.key(), format!("key-{}", i).as_bytes());
             assert_eq!(iter.value(), format!("value-{}", i).as_bytes());
-            iter.next();
+            iter.next().unwrap();
         }
 
         assert!(!iter.is_valid());
@@ -221,7 +223,7 @@ mod test {
             assert!(iter.is_valid());
             assert_eq!(iter.key(), format!("key-{}", i).as_bytes());
             assert_eq!(iter.value(), format!("value-{}", i).as_bytes());
-            iter.next();
+            iter.next().unwrap();
         }
 
         assert!(!iter.is_valid());
@@ -236,7 +238,7 @@ mod test {
             assert!(iter.is_valid());
             assert_eq!(iter.key(), format!("key-{}", i).as_bytes());
             assert_eq!(iter.value(), format!("value-{}", i).as_bytes());
-            iter.next();
+            iter.next().unwrap();
         }
 
         assert!(!iter.is_valid());
@@ -251,7 +253,7 @@ mod test {
             assert!(iter.is_valid());
             assert_eq!(iter.key(), format!("key-{}", i).as_bytes());
             assert_eq!(iter.value(), format!("value-{}", i).as_bytes());
-            iter.next();
+            iter.next().unwrap();
         }
 
         assert!(!iter.is_valid());
@@ -266,7 +268,7 @@ mod test {
             assert!(iter.is_valid());
             assert_eq!(iter.key(), format!("key-{}", i).as_bytes());
             assert_eq!(iter.value(), format!("value-{}", i).as_bytes());
-            iter.next();
+            iter.next().unwrap();
         }
 
         assert!(!iter.is_valid());

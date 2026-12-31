@@ -24,6 +24,8 @@ The first key of the block will always have the following values given it's key 
 - $keyOverlapLength = 0$
 - $restKeyLength = len(K)$
 - $key=K$
+- $valueLength = len(V)$
+- $value = V$
 
 #### Section: Offset
 A stream of unsigned 16 bit integers that point towards the offset at which each key-value entry starts at. This stream can be used to iterate over the entries.
@@ -50,7 +52,8 @@ The `SSTable` will contain multiple [Data Block's](#data-block). The table itsel
 Contains the blocks themselves sorted by their first key value.
 
 #### Section: Meta
-Contains the index for the blocks located in the [block section](#section-block), referred as **meta blocks** . The index consists of the number of meta blocks followed by a stream of bytes representing the meta blocks. A meta block has the following format
+Contains the index for the blocks located in the [block section](#section-block), referred as **meta blocks** . The index consists of a stream of bytes representing the meta blocks followed by the offset of where the meta blocks are
+stored as a 4-bit unsigned integer. A meta block has the following format
 
 | Field            | Size                     | Purpose                                  |
 | ---------------- | ------------------------ | ---------------------------------------- |
@@ -61,7 +64,8 @@ Contains the index for the blocks located in the [block section](#section-block)
 | last key         | size of last key length  | the last key of the block                |
 
 #### Section: Bloom
-A bloom filter to help answer the question "Is the key $K$ possibly present inside of this SSTable?". The bloom section will consist of the bloom bytes followed by the offset of the bloom bytes start as an unsigned 32-bit integer at the end of the section
+A bloom filter to help answer the question "Is the key $K$ possibly present inside of this SSTable?". The bloom section will consist of the bloom bytes followed by the value `k` (the number of bytes to check per key)
+and the offset of the bloom bytes start as an unsigned 32-bit integer.
 
 #### Invariants
 - the data blocks in the [block section](#section-block) must be sorted based on their first keys
