@@ -78,17 +78,19 @@ impl<I: Iterator> Iterator for MergeIterator<I> {
     }
 
     fn key(&self) -> &[u8] {
-        let Some(current) = &self.current else {
-            return &[];
-        };
-        current.iter.key()
+        self.current
+            .as_ref()
+            .expect("must have an iterator")
+            .iter
+            .key()
     }
 
     fn value(&self) -> &[u8] {
-        let Some(current) = &self.current else {
-            return &[];
-        };
-        current.iter.value()
+        self.current
+            .as_ref()
+            .expect("must have an iterator")
+            .iter
+            .value()
     }
 }
 
