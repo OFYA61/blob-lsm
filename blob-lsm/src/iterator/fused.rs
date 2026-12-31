@@ -1,11 +1,11 @@
 use crate::iterator::Iterator;
 
-pub(crate) struct FuseIterator<I: Iterator> {
+pub(crate) struct FusedIterator<I: Iterator> {
     iter: I,
     failed: bool,
 }
 
-impl<I: Iterator> Iterator for FuseIterator<I> {
+impl<I: Iterator> Iterator for FusedIterator<I> {
     fn is_valid(&self) -> bool {
         !self.failed && self.iter.is_valid()
     }
@@ -51,7 +51,7 @@ mod test {
 
     #[test]
     fn iterates_and_fuses_after_end() {
-        let mut iter = FuseIterator {
+        let mut iter = FusedIterator {
             iter: MockIterator::new(vec![
                 Bytes::from_static(b"key-1"),
                 Bytes::from_static(b"key-2"),
@@ -76,7 +76,7 @@ mod test {
 
     #[test]
     fn empty_iterator_is_invalid_and_fails_on_next() {
-        let mut iter = FuseIterator {
+        let mut iter = FusedIterator {
             iter: MockIterator::new(Vec::new()),
             failed: false,
         };
