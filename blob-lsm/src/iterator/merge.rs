@@ -31,7 +31,7 @@ impl<I: Iterator> Ord for HeapWrapper<I> {
     }
 }
 
-pub(crate) struct MergeIterator<I: Iterator> {
+pub struct MergeIterator<I: Iterator> {
     iters: BinaryHeap<HeapWrapper<I>>,
     current: Option<HeapWrapper<I>>,
 }

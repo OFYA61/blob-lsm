@@ -8,9 +8,11 @@ path = "src/lib.rs"
 
 [dependencies]
 anyhow = "1.0.105"
+bon = "3.11.0"
 bytes = "1.12.2"
 crossbeam-skiplist = "0.1.3"
 ouroboros = "0.18.5"
+parking_lot = "0.13.0"
 xxhash-rust = { version = "0.8.21", features = ["xxh32"] }
 
 [dev-dependencies]
