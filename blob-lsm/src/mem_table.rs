@@ -8,15 +8,7 @@ use bytes::Bytes;
 use crossbeam_skiplist::SkipMap;
 use ouroboros::self_referencing;
 
-use crate::iterator::Iterator;
-
-fn map_bound(bound: Bound<&[u8]>) -> Bound<Bytes> {
-    match bound {
-        Bound::Included(val) => Bound::Included(Bytes::copy_from_slice(val)),
-        Bound::Excluded(val) => Bound::Excluded(Bytes::copy_from_slice(val)),
-        Bound::Unbounded => Bound::Unbounded,
-    }
-}
+use crate::iterator::{Iterator, map_bound};
 
 pub(crate) struct MemTable {
     id: usize,
@@ -56,10 +48,14 @@ impl MemTable {
         iter.next().unwrap(); // Jump to the first entry
         iter
     }
+
+    pub fn aprox_size(&self) -> usize {
+        self.aprox_size.load(std::sync::atomic::Ordering::SeqCst)
+    }
 }
 
 #[self_referencing]
-pub(crate) struct MemTableIterator {
+pub struct MemTableIterator {
     map: Arc<SkipMap<Bytes, Bytes>>,
     #[borrows(map)]
     #[not_covariant]
